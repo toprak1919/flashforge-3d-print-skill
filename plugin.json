@@ -1,0 +1,6 @@
+{
+  "name": "flashforge-3d-print",
+  "version": "1.0.0",
+  "description": "End-to-end 3D printing workflow for FlashForge printers. Discover printers on the network, slice STL files, convert G-code for Klipper/M83 compatibility, upload and print over the FlashForge TCP protocol.",
+  "skills": ["skills/flashforge-3d-print"]
+}

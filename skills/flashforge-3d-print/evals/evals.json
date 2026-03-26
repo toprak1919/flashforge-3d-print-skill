@@ -1,0 +1,23 @@
+{
+  "skill_name": "flashforge-3d-print",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I have an STL file on my desktop called phone_stand.stl that I want to print on my FlashForge Adventurer 5M. Use 0.2mm layers, 20% infill, 200C nozzle, 60C bed. Find the printer on my network and send it to print.",
+      "expected_output": "Should discover the printer via network scanning, slice the STL with PrusaSlicer using the specified settings and Klipper/M83 flavor, upload the converted G-code to the printer, and start the print.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "I already have a gcode file from Cura (benchy.gcode) but my FlashForge AD5M keeps stalling when I try to print it from the SD card. The print starts but freezes after a few layers. Can you help?",
+      "expected_output": "Should diagnose the M82/absolute extrusion issue, convert the G-code to M83 relative extrusion with center-origin coordinates, re-upload the converted file, and start the print.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "What commands can I use to check on my FlashForge printer's status over the network? It's at 192.168.1.50. I want to see the temperature, print progress, and current position.",
+      "expected_output": "Should explain the FlashForge TCP protocol commands (~M105 for temps, ~M27 for progress, ~M114 for position, ~M119 for status) and demonstrate connecting to port 8899 to query them.",
+      "files": []
+    }
+  ]
+}
