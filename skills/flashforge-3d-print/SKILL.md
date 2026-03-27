@@ -85,35 +85,77 @@ Present optimizations in two tiers:
 
 ### "Want me to optimize this for speed?"
 
-**Big impact (offer these first):**
+Present three categories of optimization. Real-world testing showed these combined can cut print time by **83%** (134min → 22min on a test model).
 
-| Optimization | Default | Fast | Effect |
-|---|---|---|---|
-| Acceleration | 3000 mm/s² | 5000-10000 mm/s² | #1 hidden speed killer. Without high accel, the printer never reaches top speed on short moves. |
-| Perimeter speed | 80 mm/s | 120-150 mm/s | AD5M handles this easily with input shaping |
-| Infill speed | 90 mm/s | 200 mm/s | Infill quality doesn't matter visually |
-| Travel speed | 150 mm/s | 250-300 mm/s | Less dead time between moves |
-| Extrusion width | 0.45mm | 0.50mm | Fewer lines needed = fewer moves |
-| Walls | 3 | 2 | 33% less perimeter time. Fine for non-structural prints. |
+**Tier 1 - Slicer settings (biggest cumulative impact):**
 
-**Medium impact (mention if user wants maximum speed):**
+| Optimization | Quality | Balanced | Fast | MAX |
+|---|---|---|---|---|
+| Layer height | 0.2mm | 0.2mm | 0.24mm | 0.28mm |
+| Walls | 3 | 2 | 2 | 2 |
+| Infill density | 20% | 15% | 15% | 10% |
+| Infill pattern | Grid | Rectilinear | Rectilinear | Rectilinear |
+| Combine infill layers | 1 | 1 | 1 | **2** (huge win) |
+| Perimeter speed | 80 | 120 | 150 | 150 mm/s |
+| External perimeter | 60 | 80 | 120 | 120 mm/s |
+| Infill speed | 90 | 150 | 200 | 200 mm/s |
+| Solid infill speed | 80 | 120 | 150 | 180 mm/s |
+| Travel speed | 150 | 200 | 250 | 300 mm/s |
+| First layer speed | 30 | 40 | 45 | 50 mm/s |
+| Extrusion width | 0.45 | 0.45 | 0.50 | 0.50 mm |
+| Top/bottom layers | 4 | 3 | 3 | 3 |
+| Skirt loops | 2 | 1 | 1 | 0 |
+| Retraction | 0.8/40 | 0.6/45 | 0.6/45 | 0.5/60 mm/mm·s |
+| Seam position | aligned | aligned | nearest | nearest |
+| Only retract crossing | no | no | yes | yes |
+| Gap fill / thin walls | on | on | on | off |
+| Infill first | no | no | no | yes |
+| Max volumetric speed | - | - | 24 | 24 mm³/s |
 
-| Optimization | Default | Fast | Effect |
-|---|---|---|---|
-| Layer height | 0.2mm | 0.24-0.28mm | 20-40% fewer layers. Max ~75% of nozzle diameter. |
-| Infill pattern | Grid | Lines/Rectilinear | Grid does 2 directions per layer. Lines alternates = half the moves. |
-| Top/bottom layers | 4 | 3 | Fewer solid layers, still closes cleanly |
-| First layer speed | 30 mm/s | 40-50 mm/s | 30 is very conservative for PLA on AD5M |
-| Skirt loops | 2 | 1 | Minor time save at start |
+**Tier 2 - Klipper acceleration (the #1 hidden speed killer):**
+
+Without acceleration settings, the printer never reaches top speed on short moves. A 2mm move at 200mm/s needs 6.7mm at 3K accel but only 1.3mm at 15K accel.
+
+| Feature | Quality | Balanced | Fast | MAX |
+|---|---|---|---|---|
+| Perimeter accel | default | 5000 | 8000 | 8000 mm/s² |
+| External perim accel | default | 3000 | 5000 | 5000 mm/s² |
+| Infill accel | default | 8000 | 15000 | 15000 mm/s² |
+| Travel accel | default | 10000 | 15000 | 15000 mm/s² |
+| First layer accel | default | 2000 | 3000 | 3000 mm/s² |
+
+Also add these Klipper commands to start G-code for Fast/MAX profiles:
+```gcode
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=8
+SET_PRESSURE_ADVANCE ADVANCE=0.035 SMOOTH_TIME=0.04
+```
+Square corner velocity (default 5) controls cornering speed. 8 is a good balance; 10+ for drafts only. Pressure advance prevents blobbing at high speeds (0.035 is a starting point for direct drive PLA - should be calibrated per printer).
+
+**Tier 3 - G-code post-processing (apply AFTER slicing):**
+
+Use `scripts/gcode_optimizer.py` for these post-processing passes:
+
+1. **Arc fitting** (G1 → G2/G3): Converts small linear segments into arcs. Reduces line count by ~50% and allows smoother/faster motion through curves. Klipper sustains feedrate through arcs instead of decelerating at every G1 junction.
+2. **Collinear move merging**: Combines consecutive moves on the same line into single longer moves. Helps the look-ahead planner plan velocity better.
+3. **Klipper acceleration profiles**: Inserts `SET_VELOCITY_LIMIT` commands at each feature type transition (infill gets 15K, perimeters get 5-8K, etc.)
+4. **Redundancy removal**: Merges standalone F-value lines, removes duplicate feed rates.
+
+```bash
+python3 <skill-path>/scripts/gcode_optimizer.py input.gcode -o output.gcode
+```
 
 ### Print-in-place models
-For models with hinges, gears, or interlocking parts, warn the user that maximum speed may cause quality issues at joints. Suggest keeping outer perimeter speed moderate (100-120mm/s) and offer to patch flow rate in hinge/joint zones (reduce to 90% flow in clearance areas to prevent fusing).
+For models with hinges, gears, or interlocking parts:
+- Keep outer perimeter speed moderate (100-120mm/s)
+- **Patch flow rate** in hinge/joint zones: reduce to 90% flow in clearance areas to prevent fusing. Analyze the STL to find hinge coordinates (narrowest Y-extent), then multiply E values by 0.9 for moves in that X zone.
+- Lower nozzle temp by 5-10C (less ooze across gaps)
+- These patches can be applied as G-code post-processing after slicing
 
-### Speed profile presets
-- **Quality**: 80mm/s perimeters, 90mm/s infill, 0.2mm layers (what we default to)
-- **Balanced**: 120mm/s perimeters, 150mm/s infill, 0.2mm layers, 5000mm/s² accel
-- **Fast**: 150mm/s perimeters, 200mm/s infill, 0.24mm layers, 8000mm/s² accel
-- **Draft**: 150mm/s perimeters, 250mm/s infill, 0.28mm layers, 10000mm/s² accel
+### Speed profile presets (real-world tested)
+- **Quality**: ~134 min, 58g filament, 280K lines
+- **Balanced**: ~80 min, 50g filament
+- **Fast**: ~56 min, 49g filament, 196K lines
+- **MAX**: ~22 min, 32g filament, 66K lines (all 3 tiers applied + post-processing)
 
 Always let the user choose. If they say "just print it" without mentioning speed, briefly ask: "The AD5M is a fast printer - want me to use balanced speed settings (~40% faster) or prioritize quality?"
 
