@@ -77,6 +77,46 @@ Map user settings to PrusaSlicer parameters:
 - "Fan" -> `--min-fan-speed`, `--max-fan-speed`
 - "Supports" -> `--support-material` / `--no-support-material`
 
+## Step 2.5: Ask About Speed Optimizations
+
+After slicing (or before, if the user hasn't specified speeds), ALWAYS ask the user if they want speed optimizations. The AD5M is a high-speed Klipper printer capable of 300mm/s and 20,000mm/s² acceleration - most users underutilize it.
+
+Present optimizations in two tiers:
+
+### "Want me to optimize this for speed?"
+
+**Big impact (offer these first):**
+
+| Optimization | Default | Fast | Effect |
+|---|---|---|---|
+| Acceleration | 3000 mm/s² | 5000-10000 mm/s² | #1 hidden speed killer. Without high accel, the printer never reaches top speed on short moves. |
+| Perimeter speed | 80 mm/s | 120-150 mm/s | AD5M handles this easily with input shaping |
+| Infill speed | 90 mm/s | 200 mm/s | Infill quality doesn't matter visually |
+| Travel speed | 150 mm/s | 250-300 mm/s | Less dead time between moves |
+| Extrusion width | 0.45mm | 0.50mm | Fewer lines needed = fewer moves |
+| Walls | 3 | 2 | 33% less perimeter time. Fine for non-structural prints. |
+
+**Medium impact (mention if user wants maximum speed):**
+
+| Optimization | Default | Fast | Effect |
+|---|---|---|---|
+| Layer height | 0.2mm | 0.24-0.28mm | 20-40% fewer layers. Max ~75% of nozzle diameter. |
+| Infill pattern | Grid | Lines/Rectilinear | Grid does 2 directions per layer. Lines alternates = half the moves. |
+| Top/bottom layers | 4 | 3 | Fewer solid layers, still closes cleanly |
+| First layer speed | 30 mm/s | 40-50 mm/s | 30 is very conservative for PLA on AD5M |
+| Skirt loops | 2 | 1 | Minor time save at start |
+
+### Print-in-place models
+For models with hinges, gears, or interlocking parts, warn the user that maximum speed may cause quality issues at joints. Suggest keeping outer perimeter speed moderate (100-120mm/s) and offer to patch flow rate in hinge/joint zones (reduce to 90% flow in clearance areas to prevent fusing).
+
+### Speed profile presets
+- **Quality**: 80mm/s perimeters, 90mm/s infill, 0.2mm layers (what we default to)
+- **Balanced**: 120mm/s perimeters, 150mm/s infill, 0.2mm layers, 5000mm/s² accel
+- **Fast**: 150mm/s perimeters, 200mm/s infill, 0.24mm layers, 8000mm/s² accel
+- **Draft**: 150mm/s perimeters, 250mm/s infill, 0.28mm layers, 10000mm/s² accel
+
+Always let the user choose. If they say "just print it" without mentioning speed, briefly ask: "The AD5M is a fast printer - want me to use balanced speed settings (~40% faster) or prioritize quality?"
+
 ## Step 3: Convert G-code for FlashForge
 
 This is the most critical step. If the G-code was NOT sliced with Klipper flavor and relative extrusion, it MUST be converted. The AD5M's SD file parser **deadlocks** on Marlin-style absolute extrusion (M82).
