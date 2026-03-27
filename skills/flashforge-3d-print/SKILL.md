@@ -108,7 +108,7 @@ Present three categories of optimization. Real-world testing showed these combin
 | Retraction | 0.8/40 | 0.6/45 | 0.6/45 | 0.5/60 mm/mm·s |
 | Seam position | aligned | aligned | nearest | nearest |
 | Only retract crossing | no | no | yes | yes |
-| Gap fill / thin walls | on | on | on | off |
+| Gap fill / thin walls | on | on | on | on (gap fill) / off (thin walls) |
 | Infill first | no | no | no | yes |
 | Max volumetric speed | - | - | 24 | 24 mm³/s |
 
@@ -147,9 +147,12 @@ python3 <skill-path>/scripts/gcode_optimizer.py input.gcode -o output.gcode
 ### Print-in-place models
 For models with hinges, gears, or interlocking parts:
 - Keep outer perimeter speed moderate (100-120mm/s)
-- **Patch flow rate** in hinge/joint zones: reduce to 90% flow in clearance areas to prevent fusing. Analyze the STL to find hinge coordinates (narrowest Y-extent), then multiply E values by 0.9 for moves in that X zone.
-- Lower nozzle temp by 5-10C (less ooze across gaps)
-- These patches can be applied as G-code post-processing after slicing
+- **Gap fill must stay ON** - disabling it can leave hinge arms hollow (two perimeter shells with nothing between), causing snap on first flex. This was verified by mediator analysis.
+- **Patch flow rate** in hinge/joint zones: reduce to **85% flow** in clearance areas to prevent fusing. Analyze the STL to find hinge coordinates (narrowest Y-extent), then multiply E values by 0.85 for moves in that X zone.
+- **Drop temperature to 190C** in the hinge zone - this is the #1 lever for preventing fusion. Insert `M104 S190` when entering the hinge zone and restore normal temp when exiting. Temperature controls ooze/stringing across the gap far more than flow rate or layer height.
+- Layer height does NOT directly determine hinge fusion (the gap is XY-plane, layer height is Z-axis). Testing confirmed hinges fuse at both 0.2mm and 0.28mm layers - temperature and flow are the real causes.
+- Use `scripts/patch_hinge_flow.py` which handles both flow reduction (85%) and temperature switching (190C in hinge zone).
+- 4+ top solid layers recommended to prevent pillowing over sparse infill
 
 ### Speed profile presets (real-world tested)
 - **Quality**: ~134 min, 58g filament, 280K lines

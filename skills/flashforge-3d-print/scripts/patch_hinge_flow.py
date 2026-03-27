@@ -14,7 +14,8 @@ import os
 # STL hinge at X≈-55, converted: X≈-17 (±10mm zone)
 HINGE_X_MIN = -27
 HINGE_X_MAX = -7
-FLOW_MULTIPLIER = 0.90  # 90% flow in hinge zone (10% reduction)
+FLOW_MULTIPLIER = 0.85  # 85% flow in hinge zone (15% reduction)
+HINGE_TEMP = 190  # Lower temp in hinge zone to reduce ooze
 
 
 def patch_gcode(input_file, output_file):
@@ -23,8 +24,22 @@ def patch_gcode(input_file, output_file):
 
     output = []
     current_x = 0
-    in_hinge_zone = False
+    was_in_hinge = False
     patches_applied = 0
+    temp_switches = 0
+    normal_temp = 200  # detect from gcode
+
+    # Detect normal print temp from file
+    for line in lines:
+        s = line.strip()
+        if s.startswith('M104 S') or s.startswith('M109 S'):
+            try:
+                t = int(s.split('S')[1].split()[0])
+                if t > 150:
+                    normal_temp = t
+                    break
+            except:
+                pass
 
     for line in lines:
         stripped = line.strip()
@@ -50,10 +65,18 @@ def patch_gcode(input_file, output_file):
                     e_idx = j
                 new_parts.append(p)
 
-            # Check if we're in the hinge zone
             in_hinge = HINGE_X_MIN <= current_x <= HINGE_X_MAX
 
-            # Reduce E value if in hinge zone and this is an extrusion move
+            # Insert temp change on zone transitions
+            if in_hinge and not was_in_hinge:
+                output.append(f'M104 S{HINGE_TEMP} ; hinge zone - lower temp')
+                temp_switches += 1
+            elif not in_hinge and was_in_hinge:
+                output.append(f'M104 S{normal_temp} ; exit hinge zone - restore temp')
+                temp_switches += 1
+            was_in_hinge = in_hinge
+
+            # Reduce E value if in hinge zone
             if in_hinge and has_e and e_idx >= 0:
                 try:
                     e_val = float(new_parts[e_idx][1:])
@@ -71,7 +94,7 @@ def patch_gcode(input_file, output_file):
         for line in output:
             f.write(line + '\n')
 
-    return patches_applied
+    return patches_applied, temp_switches
 
 
 def main():
@@ -89,10 +112,11 @@ def main():
     print(f"Flow in hinge: {FLOW_MULTIPLIER * 100:.0f}%")
     print()
 
-    patches = patch_gcode(input_file, output_file)
+    patches, temp_switches = patch_gcode(input_file, output_file)
 
     size = os.path.getsize(output_file)
-    print(f"Patched {patches} extrusion moves in hinge zone")
+    print(f"Patched {patches} extrusion moves in hinge zone (85% flow)")
+    print(f"Temperature switches: {temp_switches} (190C in hinge, normal elsewhere)")
     print(f"Output: {size} bytes ({size / 1024 / 1024:.1f} MB)")
 
 
